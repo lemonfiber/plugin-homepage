@@ -1,9 +1,13 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use lemonfiber_adapter_kit::endpoint::Endpoint;
+use lemonfiber_ports::http::{Http, Request, Response, Unreachable};
 use lemonfiber_ports::service::{Entry, Failure, Group, PageWidget, Panels, Showing};
 
 use super::files::{SERVICES, WIDGETS};
-use super::{Homepage, SHIPPED_SERVICES, SHIPPED_WIDGETS, WRITTEN};
+use super::{Homepage, HEALTH, SERVICE, SHIPPED_SERVICES, SHIPPED_WIDGETS, WRITTEN};
+use crate::adapter::SERVING;
 
 /// A configuration directory of its own, removed when dropped.
 struct Directory(PathBuf);
@@ -52,8 +56,44 @@ fn panels() -> Panels {
     }
 }
 
+/// Homepage answering what its health check asks with `status`, or reached by nothing where
+/// there is none.
+struct Serving(Option<u16>);
+
+#[async_trait::async_trait]
+impl Http for Serving {
+    async fn send(&self, request: &Request) -> Result<Response, Unreachable> {
+        match self.0 {
+            Some(status) if request.url == format!("{SERVING}{HEALTH}") => Ok(Response {
+                status,
+                headers: Vec::new(),
+                body: String::new(),
+            }),
+            _ => Err(Unreachable::once(&request.url, "connection refused")),
+        }
+    }
+}
+
+/// Where Homepage serves HTTP, answering its health check with `status` where there is one.
+pub(crate) fn serving(status: Option<u16>) -> Endpoint {
+    Endpoint::new(Arc::new(Serving(status)), SERVING, SERVICE)
+}
+
 fn homepage(directory: &Path) -> Homepage {
-    Homepage::at(directory)
+    Homepage::at(directory, serving(Some(200)))
+}
+
+#[tokio::test]
+async fn it_answers_only_while_its_directory_is_there_and_homepage_answers_with_a_success() {
+    let directory = Directory::new("answering");
+
+    assert!(homepage(&directory.0).answers().await);
+    assert!(
+        !Homepage::at(&directory.0, serving(Some(503)))
+            .answers()
+            .await
+    );
+    assert!(!Homepage::at(&directory.0, serving(None)).answers().await);
 }
 
 #[tokio::test]

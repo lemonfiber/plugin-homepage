@@ -12,6 +12,9 @@ use crate::homepage::Homepage;
 /// adapter shares.
 pub const ADDRESS: &str = "/homepage";
 
+/// Where Homepage answers HTTP, by its service id and the port it listens on.
+pub const SERVING: &str = "http://homepage:3000";
+
 /// The upstream this adapter fronts, as its project names itself.
 pub const UPSTREAM: &str = "Homepage";
 
@@ -34,7 +37,7 @@ pub fn about() -> About {
 }
 
 /// The contract, served from `homepage` under `key`, ready while Homepage's configuration
-/// directory is there to write.
+/// directory is there to write and Homepage answers.
 #[must_use]
 pub fn kit(key: String, homepage: Arc<Homepage>) -> Kit {
     let asked = Arc::clone(&homepage);

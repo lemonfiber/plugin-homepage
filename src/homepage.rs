@@ -12,13 +12,18 @@ pub mod files;
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
+use lemonfiber_adapter_kit::endpoint::Endpoint;
 use lemonfiber_adapter_kit::shared::{Shared, SharedName, Unshared};
+use lemonfiber_ports::http::{Method, Request};
 use lemonfiber_ports::service::{Failure, Panels, Showing};
 
 use self::files::{Refused, SERVICES, WIDGETS};
 
 /// What a failure names Homepage as.
-const SERVICE: &str = "Homepage";
+pub const SERVICE: &str = "Homepage";
+
+/// Where Homepage says it serves, which its health check asks.
+pub const HEALTH: &str = "/";
 
 /// The mode every file is written with: Homepage reads it, and only the adapter writes it.
 const MODE: u32 = 0o644;
@@ -34,25 +39,33 @@ const SHIPPED_SERVICES: &str = include_str!("../config/homepage/services.yaml");
 const SHIPPED_WIDGETS: &str = include_str!("../config/homepage/widgets.yaml");
 
 /// One Homepage, told what to show through its configuration directory.
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Homepage {
     directory: PathBuf,
+    serving: Endpoint,
 }
 
 impl Homepage {
-    /// The Homepage whose configuration directory is shared at `directory`.
+    /// The Homepage whose configuration directory is shared at `directory`, serving HTTP at
+    /// `serving`.
     #[must_use]
-    pub fn at(directory: &Path) -> Self {
+    pub fn at(directory: &Path, serving: Endpoint) -> Self {
         Self {
             directory: directory.to_path_buf(),
+            serving,
         }
     }
 
-    /// Whether Homepage's configuration directory is there to write.
+    /// Whether Homepage's configuration directory is there to write and Homepage answers its front page
+    /// with a success.
     pub async fn answers(&self) -> bool {
-        tokio::fs::metadata(&self.directory)
+        let held = tokio::fs::metadata(&self.directory)
             .await
-            .is_ok_and(|held| held.is_dir())
+            .is_ok_and(|held| held.is_dir());
+        held && self
+            .serving
+            .send(&asked(&self.serving))
+            .await
+            .is_ok_and(|answer| answer.is_success())
     }
 
     /// What `file` holds, or none where it is not there.
@@ -117,6 +130,18 @@ impl Homepage {
             }
         }
         Ok(None)
+    }
+}
+
+/// A plain `GET` of its front page, which Homepage answers once it serves.
+fn asked(serving: &Endpoint) -> Request {
+    Request {
+        method: Method::Get,
+        url: serving.url(HEALTH),
+        headers: Vec::new(),
+        body: None,
+        pinned: None,
+        deadline: None,
     }
 }
 
@@ -193,4 +218,4 @@ fn unshared(why: Unshared) -> Failure {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

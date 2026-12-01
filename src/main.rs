@@ -3,8 +3,10 @@
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use homepage_adapter::homepage::Homepage;
+use homepage_adapter::homepage::{Homepage, SERVICE};
+use lemonfiber_adapter_kit::endpoint::Endpoint;
 use lemonfiber_adapter_kit::settings::{asked, Asked, Settings};
+use lemonfiber_adapter_kit::web::Web;
 use lemonfiber_contract::adapter::about_path;
 
 #[tokio::main]
@@ -29,7 +31,11 @@ async fn serve(settings: &Settings) -> Result<(), String> {
     if key.is_empty() {
         return Err("the plugin's key is empty".to_owned());
     }
-    let homepage = Homepage::at(std::path::Path::new(&settings.upstream));
+    let web = Web::new().map_err(|why| format!("no client could be built: {why}"))?;
+    let homepage = Homepage::at(
+        std::path::Path::new(&settings.upstream),
+        Endpoint::new(Arc::new(web), homepage_adapter::adapter::SERVING, SERVICE),
+    );
     let listener = tokio::net::TcpListener::bind(&settings.listen)
         .await
         .map_err(|why| format!("{} could not be listened on: {why}", settings.listen))?;

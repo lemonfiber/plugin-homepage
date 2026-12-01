@@ -8,6 +8,7 @@ use serde_json::json;
 use tower::ServiceExt as _;
 
 use super::{about, kit, DIGEST, RELEASE, UPSTREAM};
+use crate::homepage::tests::serving;
 use crate::homepage::Homepage;
 
 fn a_key() -> String {
@@ -74,7 +75,7 @@ fn it_says_it_speaks_dashboard_show_for_the_homepage_its_recordings_were_taken_f
 #[tokio::test]
 async fn it_names_itself_under_the_key_and_to_nobody_else() {
     let directory = Directory::new("about");
-    let homepage = Arc::new(Homepage::at(&directory.0));
+    let homepage = Arc::new(Homepage::at(&directory.0, serving(Some(200))));
 
     let (status, body) = answered(
         Arc::clone(&homepage),
@@ -92,9 +93,9 @@ async fn it_names_itself_under_the_key_and_to_nobody_else() {
 }
 
 #[tokio::test]
-async fn it_is_ready_while_homepages_configuration_directory_is_there() {
+async fn it_is_ready_while_homepages_configuration_directory_is_there_and_homepage_answers() {
     let directory = Directory::new("ready");
-    let homepage = Arc::new(Homepage::at(&directory.0));
+    let homepage = Arc::new(Homepage::at(&directory.0, serving(Some(200))));
     let (_, before) = answered(
         Arc::clone(&homepage),
         "GET",
@@ -115,7 +116,7 @@ async fn it_is_ready_while_homepages_configuration_directory_is_there() {
 async fn panels_applied_over_the_contract_are_written_and_read_back() {
     let directory = Directory::new("apply");
     assert!(std::fs::create_dir_all(&directory.0).is_ok());
-    let homepage = Arc::new(Homepage::at(&directory.0));
+    let homepage = Arc::new(Homepage::at(&directory.0, serving(Some(200))));
     let panels = json!({"groups": [{"name": "Watch", "entries": [{
         "name": "Jellyfin", "icon": "jellyfin.png", "link": "http://192.0.2.10:8096",
         "description": "Watch", "check": null, "widget": null
@@ -144,4 +145,15 @@ async fn panels_applied_over_the_contract_are_written_and_read_back() {
         serde_json::from_slice::<serde_json::Value>(&body).ok(),
         Some(panels)
     );
+}
+
+#[tokio::test]
+async fn it_is_not_ready_while_homepage_does_not_answer() {
+    let directory = Directory::new("unanswered");
+    assert!(std::fs::create_dir_all(&directory.0).is_ok());
+    let homepage = Arc::new(Homepage::at(&directory.0, serving(None)));
+
+    let (_, said) = answered(homepage, "GET", &ready_path(), Some(&a_key()), "").await;
+
+    assert_eq!(said, b"false");
 }
