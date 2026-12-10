@@ -3,7 +3,7 @@ schema_version = 1
 [plugin]
 id          = "homepage"
 name        = "Homepage"
-version     = "0.18.0"
+version     = "0.19.0"
 description = "One page linking everything, with live status"
 without_it  = "Remember a dozen URLs and ports"
 upstream    = "https://github.com/gethomepage/homepage"
